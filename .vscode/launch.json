@@ -1,0 +1,7 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {"name": "Klinika botni ishga tushirish", "type": "debugpy", "request": "launch",
+     "module": "app.main", "cwd": "${workspaceFolder}", "console": "integratedTerminal"}
+  ]
+}
