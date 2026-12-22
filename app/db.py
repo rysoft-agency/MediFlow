@@ -10,7 +10,8 @@ class Base(DeclarativeBase):
 
 def make_engine(url: str):
     sqlite = url.startswith("sqlite")
-    engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 15} if sqlite else {})
+    engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 15} if sqlite else {},
+                           pool_pre_ping=not sqlite, pool_recycle=240)
     if sqlite:
         @event.listens_for(engine, "connect")
         def _fk(conn, _):

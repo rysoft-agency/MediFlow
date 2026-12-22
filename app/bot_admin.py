@@ -153,7 +153,7 @@ async def np_name(message: Message, state: FSMContext):
         return await message.answer("Ism 2–80 belgi bo'lsin. Qayta yozing:")
     await state.update_data(name=name)
     await state.set_state(NewPatient.phone)
-    await message.answer("Telefon raqami (masalan +998901234567):", reply_markup=kb(CANCEL))
+    await message.answer("Telefon raqami (masalan +998947582407):", reply_markup=kb(CANCEL))
 
 
 @router.message(NewPatient.phone, TEXT_INPUT, RoleFilter("admin"))

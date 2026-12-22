@@ -90,13 +90,28 @@ def _busy(db: Session, doctor_id: int, start: datetime, end: datetime, skip: int
     return db.scalar(query.limit(1)) is not None
 
 
+def _busy_ranges(db: Session, doctor_id: int, low: datetime, high: datetime) -> list[tuple[datetime, datetime]]:
+    """Oraliqdagi band vaqtlar: bitta so'rov bilan."""
+    return list(db.execute(select(Appointment.start_at, Appointment.end_at).where(
+        Appointment.doctor_id == doctor_id, Appointment.status != "cancelled",
+        Appointment.start_at < high, Appointment.end_at > low)).all())
+
+
+def _slots_on(doctor: Doctor, day: date, busy: list, vacations: list, moment: datetime) -> list[str]:
+    if any(v0 <= day <= v1 for v0, v1 in vacations):
+        return []
+    step = timedelta(minutes=doctor.slot_minutes)
+    return [s.strftime("%H:%M") for s in _grid(doctor, day)
+            if s > moment and not any(b0 < s + step and b1 > s for b0, b1 in busy)]
+
+
 def free_slots(db: Session, doctor_id: int, day: date) -> list[str]:
     doctor = db.get(Doctor, doctor_id)
     if doctor is None or not doctor.active or on_vacation(db, doctor_id, day):
         return []
-    step = timedelta(minutes=doctor.slot_minutes)
-    return [s.strftime("%H:%M") for s in _grid(doctor, day)
-            if s > config.now() and not _busy(db, doctor_id, s, s + step)]
+    low = datetime.combine(day, time.min)
+    busy = _busy_ranges(db, doctor_id, low, low + timedelta(days=1))
+    return _slots_on(doctor, day, busy, [], config.now())
 
 
 def _check_slot(db: Session, doctor: Doctor, start: datetime, skip: int | None = None) -> datetime:
@@ -231,11 +246,21 @@ def find_patients(db: Session, q: str = "", doctor_id: int | None = None, page: 
 
 
 def next_free(db: Session, doctor_id: int, horizon: int = 14) -> str | None:
-    """Eng yaqin bo'sh vaqt: 'YYYY-MM-DD HH:MM' yoki None."""
-    today = config.now().date()
+    """Eng yaqin bo'sh vaqt: 'YYYY-MM-DD HH:MM' yoki None. Jami 3 ta so'rov."""
+    doctor = db.get(Doctor, doctor_id)
+    if doctor is None or not doctor.active:
+        return None
+    moment = config.now()
+    today = moment.date()
+    low = datetime.combine(today, time.min)
+    high = low + timedelta(days=horizon)
+    busy = _busy_ranges(db, doctor_id, low, high)
+    vacations = list(db.execute(select(Vacation.start_date, Vacation.end_date).where(
+        Vacation.doctor_id == doctor_id, Vacation.end_date >= today,
+        Vacation.start_date < high.date())).all())
     for i in range(horizon):
         day = today + timedelta(days=i)
-        slots = free_slots(db, doctor_id, day)
+        slots = _slots_on(doctor, day, busy, vacations, moment)
         if slots:
             return f"{day.isoformat()} {slots[0]}"
     return None
