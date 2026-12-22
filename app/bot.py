@@ -117,7 +117,10 @@ async def contact(message: Message, state: FSMContext, me: User):
 
 
 @router.message(Register.name, TEXT_INPUT)
-async def reg_name(message: Message, state: FSMContext):
+async def reg_name(message: Message, state: FSMContext, me: User):
+    if me.role != "guest":
+        await state.clear()
+        return await show_menu(message, me)
     name = " ".join(message.text.split())
     if not 2 <= len(name) <= 80:
         return await message.answer("Ism 2–80 belgidan iborat bo'lsin. Qayta yozing:")
@@ -129,7 +132,10 @@ async def reg_name(message: Message, state: FSMContext):
 
 
 @router.callback_query(F.data == "rg:yes", Register.consent)
-async def reg_done(cb: CallbackQuery, state: FSMContext):
+async def reg_done(cb: CallbackQuery, state: FSMContext, me: User):
+    if me.role != "guest":
+        await state.clear()
+        return await cb.answer("Siz allaqachon ro'yxatdasiz. /menu", show_alert=True)
     data = await state.get_data()
     await state.clear()
     with session() as db:

@@ -150,3 +150,25 @@ def test_dashboard_and_patient_move(client, sessions, doctor, patient, slot):
     assert set(d) == {"today", "yesterday"} and d["today"]["booked"] == 0
     docs = client.get("/api/doctors", headers=h).json()
     assert docs[0]["next_free"] and "telegram_id" not in docs[0]
+
+def contact_data(user_id, phone="+998947582407"):
+    data = {"auth_date": str(int(time.time())),
+            "contact": json.dumps({"user_id": user_id, "phone_number": phone})}
+    return urlencode(data | {"hash": sign(data, TOKEN)})
+
+
+def test_register_in_app(client):
+    body = {"name": "Test Bemor", "consent": True, "contact": contact_data(55)}
+    assert client.post("/api/register", json=body | {"consent": False}, headers=headers(55)).status_code == 400
+    # boshqa odamning raqami va soxta imzo rad etiladi
+    assert client.post("/api/register", json=body, headers=headers(56)).status_code == 400
+    forged = body | {"contact": body["contact"].replace("901112233", "900000000")}
+    assert client.post("/api/register", json=forged, headers=headers(55)).status_code == 400
+    assert client.post("/api/register", json=body, headers=headers(55)).status_code == 200
+    assert client.get("/api/me", headers=headers(55)).json()["role"] == "patient"
+
+
+def test_register_links_existing_patient(client, patient):
+    body = {"name": "Boshqa Ism", "consent": True, "contact": contact_data(57, patient.phone)}
+    assert client.post("/api/register", json=body, headers=headers(57)).status_code == 200
+    assert client.get("/api/me", headers=headers(57)).json()["patients"][0]["id"] == patient.id

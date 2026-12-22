@@ -11,7 +11,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from . import config, notify, services
-from .auth import User, admin_only, admin_or_patient, current_user, get_db, patient_only, staff_only
+from .auth import User, admin_only, admin_or_patient, current_user, get_db, patient_only, staff_only, verify_contact
 from .models import Appointment, AuditLog, Doctor, Patient, Vacation
 from .services import ClinicError
 
@@ -107,6 +107,36 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
                           .order_by(Patient.name_key)).all()
         names = [{"id": i, "name": n, "phone": ph} for i, n, ph in rows]
     return {"role": user.role, "doctor_id": user.doctor_id, "patients": names}
+
+
+class RegisterIn(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    contact: str = Field(max_length=2000)
+    consent: bool = False
+
+
+@app.post("/api/register")
+def register(body: RegisterIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if user.role != "guest":
+        return {"ok": True}
+    if not body.consent:
+        raise ClinicError("Ro'yxatdan o'tish uchun rozilik kerak")
+    phone = services.normalize_phone(verify_contact(body.contact, config.BOT_TOKEN, user.id))
+    found = db.scalars(select(Patient).where(Patient.phone == phone, Patient.telegram_id.is_(None))).all()
+    if not found:  # klinikada yo'q raqam: yangi bemor
+        name = " ".join(body.name.split())
+        try:
+            found = [services.save_patient(db, user.id, {"name": name, "phone": phone, "consent": True})]
+        except ClinicError:
+            old = db.scalar(select(Patient).where(Patient.phone == phone, Patient.name_key == name.casefold()))
+            if old is None or old.telegram_id not in (None, user.id):
+                raise ClinicError("Ro'yxatdan o'tib bo'lmadi. Administratorga murojaat qiling") from None
+            found = [old]
+    for patient in found:
+        patient.telegram_id = user.id
+        services.audit(db, user.id, "patient.link", f"id={patient.id}")
+    db.commit()
+    return {"ok": True}
 
 
 @app.get("/api/patients")

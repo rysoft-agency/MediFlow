@@ -488,11 +488,29 @@ async function profileView() {
     card(muted("Eslatmalar Telegram bot orqali yuboriladi. Qabulni shu ilovada yoki bot ichida boshqarishingiz mumkin."))];
 }
 
+// Telegram o'z oynasida raqamni so'raydi va javobni imzolaydi
+const askContact = () => new Promise((done, fail) => {
+  if (!tg?.requestContact || !tg.isVersionAtLeast("6.9")) {
+    return fail(new Error("Telegram ilovasini yangilang yoki bot ichida ro'yxatdan o'ting"));
+  }
+  tg.requestContact((sent, result) => sent && result?.response
+    ? done(result.response) : fail(new Error("Raqam yuborilmadi")));
+});
+
 async function guestHomeView() {
+  const name = field("Ism-familiyangiz", { required: true, minLength: 2, maxLength: 80, autocomplete: "name" });
+  const consent = h("input", { type: "checkbox", required: true });
   return [
-    card(h("b", {}, "Qabulga yozilish"),
-      muted("Qabulga yozilish uchun botga qaytib «📱 Raqamimni yuborish» tugmasini bosing va ro'yxatdan o'ting."),
-      tg ? h("div", { className: "row" }, button("Botga qaytish", () => tg.close())) : null),
+    card(h("b", {}, "Ro'yxatdan o'tish"),
+      form([name.node, h("label", {}, consent,
+        "Ism va telefonim qabulni tashkil qilish uchun saqlanishiga roziman")],
+      "📱 Raqamni yuborib ro'yxatdan o'tish", async () => {
+        const contact = await askContact();
+        await api("/register", "POST", { name: name.input.value, consent: consent.checked, contact });
+        me = await api("/me");
+        toast("Ro'yxatdan o'tdingiz");
+        await go("phome");
+      })),
     h("h2", {}, "Shifokorlar"),
     ...(await publicDoctorsView())];
 }

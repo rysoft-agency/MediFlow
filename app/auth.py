@@ -30,17 +30,33 @@ def sign(data: dict, token: str) -> str:
     return hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
 
 
+def _verify(raw: str, token: str) -> dict:
+    """Telegram imzolagan qatorni tekshiradi (initData yoki kontakt javobi)."""
+    data = dict(parse_qsl(raw, strict_parsing=True))
+    received = data.pop("hash")
+    if not token or not hmac.compare_digest(received.encode(), sign(data, token).encode()):
+        raise ValueError("hash")
+    if time.time() - int(data["auth_date"]) > MAX_AGE:
+        raise ValueError("expired")
+    return data
+
+
 def verify_init_data(init_data: str, token: str) -> int:
     try:
-        data = dict(parse_qsl(init_data, strict_parsing=True))
-        received = data.pop("hash")
-        if not token or not hmac.compare_digest(received.encode(), sign(data, token).encode()):
-            raise ValueError("hash")
-        if time.time() - int(data["auth_date"]) > MAX_AGE:
-            raise ValueError("expired")
-        return int(json.loads(data["user"])["id"])
+        return int(json.loads(_verify(init_data, token)["user"])["id"])
     except (ValueError, KeyError, TypeError) as error:
         raise HTTPException(401, "Ilovani Telegram bot orqali qayta oching") from error
+
+
+def verify_contact(response: str, token: str, user_id: int) -> str:
+    """Faqat foydalanuvchining O'Z raqami qabul qilinadi."""
+    try:
+        contact = json.loads(_verify(response, token)["contact"])
+        if int(contact["user_id"]) != user_id:
+            raise ValueError("owner")
+        return str(contact["phone_number"])
+    except (ValueError, KeyError, TypeError) as error:
+        raise HTTPException(400, "Raqamni tasdiqlab bo'lmadi. Qayta urinib ko'ring") from error
 
 
 def get_db():
