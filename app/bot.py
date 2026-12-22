@@ -43,11 +43,12 @@ def app_markup(me: User) -> InlineKeyboardMarkup | None:
 
 
 WELCOME = {
-    "admin": "Assalomu alaykum! Klinika boshqaruvi. Menyudan tanlang.",
-    "doctor": "Assalomu alaykum, shifokor! Bugungi qabullaringiz va bemorlaringiz menyuda.",
-    "patient": "Assalomu alaykum! Shifokorga yozilish va qabullaringizni boshqarish uchun menyudan foydalaning.",
-    "guest": ("Assalomu alaykum! Shifokorlar ro'yxatini ko'rishingiz mumkin.\n"
-              "Qabulga yozilish uchun pastdagi tugma orqali telefon raqamingizni yuboring."),
+    "admin": "🩺 MediFlow boshqaruv markazi\n\nKlinikaning bugungi ritmi sizning qo'lingizda.\n👇 Bo'limni tanlang.",
+    "doctor": "👨‍⚕️ Xayrli ish kuni, doktor!\n\nBemorlaringiz va bugungi qabullar tayyor.\n👇 Boshlaymizmi?",
+    "patient": "💙 Sizni yana ko'rganimizdan xursandmiz!\n\nSog'lig'ingizga vaqt ajratish bir necha tugma narida.\n👇 Qabulga yoziling.",
+    "guest": ("💙 MediFlow'ga xush kelibsiz!\n\nNavbat kutmang, o'zingizga qulay vaqtni tanlang.\n\n"
+              "1️⃣ Ro'yxatdan o'ting\n2️⃣ Shifokorni tanlang\n3️⃣ Qulay vaqtga yoziling\n\n"
+              "👇 «📱 Raqamimni yuborish» orqali telefon raqamingizni tasdiqlang."),
 }
 
 
