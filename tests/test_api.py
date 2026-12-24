@@ -162,7 +162,7 @@ def test_register_in_app(client):
     assert client.post("/api/register", json=body | {"consent": False}, headers=headers(55)).status_code == 400
     # boshqa odamning raqami va soxta imzo rad etiladi
     assert client.post("/api/register", json=body, headers=headers(56)).status_code == 400
-    forged = body | {"contact": body["contact"].replace("901112233", "900000000")}
+    forged = body | {"contact": body["contact"] + "0"}
     assert client.post("/api/register", json=forged, headers=headers(55)).status_code == 400
     assert client.post("/api/register", json=body, headers=headers(55)).status_code == 200
     assert client.get("/api/me", headers=headers(55)).json()["role"] == "patient"
@@ -172,3 +172,8 @@ def test_register_links_existing_patient(client, patient):
     body = {"name": "Boshqa Ism", "consent": True, "contact": contact_data(57, patient.phone)}
     assert client.post("/api/register", json=body, headers=headers(57)).status_code == 200
     assert client.get("/api/me", headers=headers(57)).json()["patients"][0]["id"] == patient.id
+
+def test_admin_deletes_unused_doctor(client, doctor):
+    url = f"/api/doctors/{doctor.id}"
+    assert client.delete(url, headers=headers(55)).status_code == 403
+    assert client.delete(url, headers=headers(config.ADMIN_IDS and next(iter(config.ADMIN_IDS)))).json() == {"deleted": True}

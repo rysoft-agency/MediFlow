@@ -23,7 +23,29 @@ function toast(text) {
   toast.timer = setTimeout(() => (box.hidden = true), 3500);
 }
 
+const cache = new Map();
 async function api(path, method = "GET", body) {
+  if (method !== "GET") {
+    const result = await request(path, method, body);
+    cache.clear();
+    return result;
+  }
+  if (path.startsWith("/slots") || !cache.has(path)) return fetchCached(path);
+  const old = cache.get(path);
+  fetchCached(path).then((data) => {
+    const typing = document.activeElement?.matches?.("input, select, textarea");
+    if (!stack.length && !typing && JSON.stringify(data) !== JSON.stringify(old)) return reload();
+  }).catch(() => {});
+  return old;
+}
+
+async function fetchCached(path) {
+  const data = await request(path);
+  cache.set(path, data);
+  return data;
+}
+
+async function request(path, method = "GET", body) {
   const response = await fetch("/api" + path, {
     method,
     headers: { "Content-Type": "application/json", "X-Init-Data": initData },
@@ -73,17 +95,24 @@ const ICONS = {
 const icon = (name) => svgIcon(ICONS[name]);
 
 // ---------- navigatsiya ----------
+const ROLE = { admin: "Admin", doctor: "Shifokor" };
+let latest = 0;
+const homeTab = () => ({ patient: "phome", guest: "ghome" }[me.role] || "home");
 async function render(title, build) {
+  const turn = ++latest;
   const nodes = await build();
-  document.getElementById("title").textContent = title;
-  document.getElementById("back").hidden = stack.length === 0;
+  if (turn !== latest) return;  // foydalanuvchi boshqa bo'limga o'tib ketgan
+  document.getElementById("title").textContent = ROLE[me.role] ? `${ROLE[me.role]} · ${title}` : title;
+  const atHome = !stack.length && current === homeTab();
+  document.getElementById("back").hidden = atHome;
+  if (tg?.isVersionAtLeast?.("6.1")) atHome ? tg.BackButton.hide() : tg.BackButton.show();
   view.replaceChildren(...nodes.flat().filter(Boolean));
   window.scrollTo(0, 0);
 }
 let screen;
 const show = guard(async (title, build) => { screen = [title, build]; await render(title, build); });
 const open = (title, build) => { stack.push(screen); return show(title, build); };
-const back = () => { const previous = stack.pop(); if (previous) return show(...previous); };
+const back = () => { const previous = stack.pop(); return previous ? show(...previous) : go(homeTab()); };
 const reload = () => render(...screen);
 
 function form(fields, submitText, onSubmit) {
@@ -236,7 +265,13 @@ async function doctorsView() {
       muted(`${d.specialty} · ${d.work_start}–${d.work_end} · ${[...d.work_days].map((i) => DAYS[i]).join(", ")}`),
       h("div", { className: "row" },
         button("Tahrirlash", () => open("Shifokorni tahrirlash", () => doctorForm(d)), "ghost"),
-        button("Ta'til kunlari", () => open(`${d.name}: ta'til`, () => vacationsView(d)), "ghost"))))];
+        button("Ta'til kunlari", () => open(`${d.name}: ta'til`, () => vacationsView(d)), "ghost"),
+        button("O'chirish", async () => {
+          if (!(await ask(`${d.name} o'chirilsinmi?`))) return;
+          const { deleted } = await api(`/doctors/${d.id}`, "DELETE");
+          toast(deleted ? "Shifokor o'chirildi" : "Qabullar tarixi bor, shifokor nofaol qilindi");
+          await reload();
+        }, "danger"))))];
 }
 
 async function doctorForm(d) {
@@ -498,15 +533,16 @@ const askContact = () => new Promise((done, fail) => {
 });
 
 async function guestHomeView() {
-  const name = field("Ism-familiyangiz", { required: true, minLength: 2, maxLength: 80, autocomplete: "name" });
+  const first = field("Ismingiz", { required: true, minLength: 2, maxLength: 40, autocomplete: "given-name" });
+  const last = field("Familiyangiz", { required: true, minLength: 2, maxLength: 39, autocomplete: "family-name" });
   const consent = h("input", { type: "checkbox", required: true });
   return [
     card(h("b", {}, "Ro'yxatdan o'tish"),
-      form([name.node, h("label", {}, consent,
+      form([first.node, last.node, muted("Telefon raqamingizni keyingi oynada Telegram orqali tasdiqlaysiz."), h("label", {}, consent,
         "Ism va telefonim qabulni tashkil qilish uchun saqlanishiga roziman")],
       "📱 Raqamni yuborib ro'yxatdan o'tish", async () => {
         const contact = await askContact();
-        await api("/register", "POST", { name: name.input.value, consent: consent.checked, contact });
+        await api("/register", "POST", { name: `${first.input.value.trim()} ${last.input.value.trim()}`, consent: consent.checked, contact });
         me = await api("/me");
         toast("Ro'yxatdan o'tdingiz");
         await go("phome");
@@ -532,12 +568,15 @@ function go(id) {
   menu.replaceChildren(...tabs.map(([key, iconName, label]) =>
     h("button", { className: key === current ? "on" : "", onclick: () => go(key) }, icon(iconName), h("span", {}, label))));
   const tab = tabs.find((t) => t[0] === id);
+  view.replaceChildren(card(muted("Yuklanmoqda…")));
   return show(tab[2], tab[3]);
 }
 
 document.getElementById("back").onclick = back;
+if (tg?.isVersionAtLeast?.("6.1")) tg.BackButton.onClick(back);
 guard(async () => {
   try { me = await api("/me"); }
   catch (error) { view.replaceChildren(card(error.message)); return; }
-  await go({ patient: "phome", guest: "ghome" }[me.role] || "home");
+  document.body.classList.add(me.role);
+  await go(homeTab());
 })();

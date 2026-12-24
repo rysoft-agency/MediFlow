@@ -39,7 +39,7 @@ def app_markup(me: User) -> InlineKeyboardMarkup | None:
     if not config.WEBAPP_URL.startswith("https://"):
         return None
     return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="🏥 Ilovani ochish", web_app=WebAppInfo(url=config.WEBAPP_URL))]])
+        InlineKeyboardButton(text="🏥  MediFlow ilovasini ochish  ➜", web_app=WebAppInfo(url=config.WEBAPP_URL))]])
 
 
 WELCOME = {
@@ -55,8 +55,8 @@ WELCOME = {
 async def show_menu(message: Message, me: User, text: str | None = None) -> None:
     await message.answer(text or WELCOME[me.role], reply_markup=menu_for(me))
     markup = app_markup(me)
-    if markup and me.role != "guest":
-        await message.answer("Qulay ko'rinish uchun ilovani ham ochishingiz mumkin:", reply_markup=markup)
+    if markup:
+        await message.answer("📲 MediFlow ilovasi: hammasi bitta joyda, qulay va tez.\n👇 Pastdagi tugmani bosing", reply_markup=markup)
 
 
 @router.message(CommandStart())

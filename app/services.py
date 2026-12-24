@@ -280,3 +280,23 @@ def report(db: Session, start: date, end: date) -> dict:
                              .where(Patient.created_at >= low, Patient.created_at < high))
     return {"by_status": by_status, "by_doctor": [{"name": n, "count": c} for n, c in by_doctor],
             "new_patients": new_patients}
+
+def delete_doctor(db, actor: int, doctor_id: int) -> bool:
+    """Qabullar tarixi bo'lsa o'chirmaydi, nofaol qiladi. To'liq o'chirilsa True."""
+    doctor = db.get(Doctor, doctor_id)
+    if doctor is None:
+        raise ClinicError("Shifokor topilmadi")
+    rows = select(Appointment.id).where(Appointment.doctor_id == doctor_id).limit(1)
+    if db.scalar(rows.where(Appointment.status == "booked", Appointment.start_at > config.now())):
+        raise ClinicError("Kelgusi qabullari bor. Avval ularni ko'chiring yoki bekor qiling")
+    deleted = db.scalar(rows) is None
+    if deleted:
+        for item in db.scalars(select(Vacation).where(Vacation.doctor_id == doctor_id)):
+            db.delete(item)
+        db.flush()
+        db.delete(doctor)
+    else:
+        doctor.active, doctor.telegram_id = False, None
+    audit(db, actor, "doctor.delete" if deleted else "doctor.deactivate", f"id={doctor_id}")
+    db.commit()
+    return deleted

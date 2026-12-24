@@ -183,6 +183,11 @@ def edit_doctor(doctor_id: int, body: DoctorIn, user: User = Depends(admin_only)
     return doctor_out(services.save_doctor(db, user.id, body.model_dump(), doctor_id))
 
 
+@app.delete("/api/doctors/{doctor_id}")
+def remove_doctor(doctor_id: int, user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    return {"deleted": services.delete_doctor(db, user.id, doctor_id)}
+
+
 @app.get("/api/doctors/{doctor_id}/vacations")
 def vacations(doctor_id: int, _: User = Depends(admin_only), db: Session = Depends(get_db)):
     rows = db.scalars(select(Vacation).where(Vacation.doctor_id == doctor_id).order_by(Vacation.start_date))
